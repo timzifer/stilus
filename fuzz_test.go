@@ -106,3 +106,40 @@ func FuzzStroke(f *testing.F) {
 		}
 	})
 }
+
+// A band of a stroke whose rows all lie far from the clip adds nothing:
+// its rows, relative to the clip, do not fit fixed point (#81).
+func TestHairlineSingularMatrixHuge(t *testing.T) {
+	p, m := pathFromBytes([]byte("00000000000000000000000000000000a00000000000000001800000"))
+	st := &StrokeStyle{Width: 0, Join: RoundJoin, Cap: RoundCap}
+	paint := &Paint{Color: color.RGBA{10, 20, 30, 255}}
+	b := image.Rect(-3, 2, 37, 29)
+	img := image.NewRGBA(b)
+	c := NewCanvas(img)
+	c.Stroke(p, m, st, paint)
+	if err := c.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var s Shape
+	s.SetStroke(p, m, st)
+	var u Union
+	u.Stroke(p, m, st)
+	c.FillShape(&s, paint)
+	c.FillUnion(&u, paint)
+	if err := c.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Rows limited to a range beyond the clip, on either side, take no edges.
+func TestLimitRowsOutsideClip(t *testing.T) {
+	for _, rows := range [][2]int{{1 << 24, 1<<24 + 5}, {1 << 29, 1 << 30}, {-1 << 30, -1 << 29}, {-1<<24 - 5, -1 << 24}, {40, 50}, {-9, -5}} {
+		r := NewRasterizer(image.Rect(-3, 2, 37, 29))
+		r.limitRows(rows[0], rows[1])
+		r.AddLine(5, -1e20, 9, 1e20)
+		r.AddLine(5, 1e20, 5, -1e20)
+		if len(r.edges) != 0 {
+			t.Errorf("rows %v: %d edges, first %+v", rows, len(r.edges), r.edges[0])
+		}
+	}
+}

@@ -1678,10 +1678,12 @@ func (r *Rasterizer) sweepRange(acc []int64, y, ri int, rule FillRule, b Blitter
 }
 
 // limitRows restricts subsequently added edges to device rows [y0, y1)
-// within the clip; unlimitRows lifts the restriction.
+// within the clip; unlimitRows lifts the restriction. A range that misses
+// the clip leaves no rows, at the clip's border it lies beyond: fixedY
+// converts only rows of the clip.
 func (r *Rasterizer) limitRows(y0, y1 int) {
-	r.ry0 = max(r.cy0, float64(y0))
-	r.ry1 = min(r.cy1, float64(y1))
+	r.ry0 = min(max(r.cy0, float64(y0)), r.cy1)
+	r.ry1 = max(min(r.cy1, float64(y1)), r.cy0)
 }
 
 func (r *Rasterizer) unlimitRows() { r.ry0, r.ry1 = r.cy0, r.cy1 }
