@@ -239,6 +239,7 @@ type shapeRec struct {
 	neg    bool
 	left   int  // bytes of the budget left
 	full   bool // a record did not fit: recording has stopped
+	wind   windings
 }
 
 func (r *shapeRec) start(f *shapeForm, budget int) {
@@ -302,6 +303,8 @@ func (r *shapeRec) addPath(p *Path, m Matrix) {
 	open := false
 	pi := 0
 	bad := false
+	turn := r.wind.find(p) // as Rasterizer.addPath
+	ci, cn := -1, len(r.f.edges)
 	tr := func(q Point) (float64, float64) {
 		x, y := float64(q.X), float64(q.Y)
 		if !ident {
@@ -320,6 +323,12 @@ func (r *shapeRec) addPath(p *Path, m Matrix) {
 		case MoveTo:
 			if open {
 				r.AddLine(cx, cy, sx, sy)
+			}
+			if turn != nil {
+				if ci >= 0 && turn[ci] {
+					r.reverse(cn)
+				}
+				ci, cn = ci+1, len(r.f.edges)
 			}
 			sx, sy = tr(pts[pi])
 			cx, cy = sx, sy
@@ -360,6 +369,19 @@ func (r *shapeRec) addPath(p *Path, m Matrix) {
 	}
 	if open {
 		r.AddLine(cx, cy, sx, sy)
+	}
+	if turn != nil && turn[ci] {
+		r.reverse(cn)
+	}
+}
+
+// reverse is Rasterizer.reverse for the recorded edges: a line drawn from
+// its other end is the same edge, wound the other way.
+func (r *shapeRec) reverse(n int) {
+	es := r.f.edges[n:]
+	for i := range es {
+		e := &es[i]
+		e.x0, e.y0, e.x1, e.y1 = e.x1, e.y1, e.x0, e.y0
 	}
 }
 

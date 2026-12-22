@@ -106,8 +106,11 @@ For every element:
 - Abutting shapes of *different* paints still conflate. That needs
   per-sample coverage (an MSAA-like mask mode) and is out of scope.
 - A fill whose subpaths wind both ways where they do not overlap (two
-  separate squares, one clockwise and one counter-clockwise) keeps parts
-  that cancel where they overlap other elements of the union.
+  separate squares, one clockwise and one counter-clockwise) kept parts
+  that cancel where they overlap other elements of the union. Since #84
+  subpaths whose bounding boxes do not overlap are wound alike first
+  (`winding.go`); it remains for those that are apart though their boxes
+  overlap.
 
 **Cost.** A union composites in a second pass: the accumulator is swept
 row by row and composited through the blitter chain. `Stroke`'s analytic

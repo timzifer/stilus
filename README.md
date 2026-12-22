@@ -343,7 +343,9 @@ avoided in `simd_amd64.go`:
 
 - Coverage is exact-area accumulation (like FreeType, AGG/PDFium, Skia);
   tests compare against a supersampling reference integrating the winding
-  number (mean < 0.5/255, max ≤ 16/255 on random polygons).
+  number (mean < 0.5/255, max ≤ 16/255 on random polygons). Subpaths of
+  opposite direction that meet inside a pixel do not cancel there as long
+  as their bounding boxes do not overlap; otherwise they should wind alike.
 - Stroker: AGG-style outlines (inner corners at the offset intersection, no
   overlap on ordinary polylines), butt/round/square caps, miter/round/bevel
   joins with miter limit, dashes with phase and zero-length dots. Strokes
