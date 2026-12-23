@@ -201,6 +201,10 @@ func (c *Canvas) blitMask(t *target, mask *image.Alpha, origin image.Point, col 
 	}
 	cx := expand(col)
 	opaque := col>>alphaShift&0xff == 255
+	// Rows of small glyphs are too short for the span kernels one by one.
+	if maskOver(t, mask, origin, cx, r) {
+		return
+	}
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		o := mask.PixOffset(r.Min.X-origin.X, y-origin.Y)
 		cov := mask.Pix[o : o+r.Dx()]

@@ -3,6 +3,7 @@
 package stilus
 
 import (
+	"image"
 	"os"
 	"simd/archsimd"
 	"strconv"
@@ -422,4 +423,46 @@ func spanOverCov512(d, s []uint32, k uint32, cov []uint8) {
 	}
 	archsimd.ClearAVXUpperBits()
 	spanOverCovScalar(d[i:], s[i:], k, cov[i:])
+}
+
+// maskOver composites the expanded colour cx through the pixels r of mask, moved
+// by origin, as covOver does for a row, with one VZEROUPPER for all of them. It
+// reports false if it did nothing.
+func maskOver(t *target, mask *image.Alpha, origin image.Point, cx uint64, r image.Rectangle) bool {
+	w := r.Dx()
+	if !useSIMD || w < 4 {
+		return false
+	}
+	k128 := archsimd.BroadcastUint16x16(128)
+	k255 := archsimd.BroadcastUint16x16(255)
+	k257 := archsimd.BroadcastUint16x16(257)
+	rep := loadInt8x16(&repIdx)
+	pk := loadInt8x32(&packIdx)
+	c16 := archsimd.BroadcastUint32x4(compact(cx)).AsUint8x16().ExtendToUint16()
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		o := mask.PixOffset(r.Min.X-origin.X, y-origin.Y)
+		cov := mask.Pix[o : o+w]
+		d := t.row(y, r.Min.X, r.Max.X)
+		d = d[:len(cov)]
+		db := bytesOf(d)
+		i := 0
+		for ; i+4 <= len(cov); i += 4 {
+			w := *(*uint32)(unsafe.Pointer(&cov[i]))
+			if w == 0 {
+				continue
+			}
+			s := div255v(c16.Mul(coverage4(w, rep)), k128, k257)
+			sa := s.PermuteScalarsLoGrouped(3, 3, 3, 3).PermuteScalarsHiGrouped(3, 3, 3, 3)
+			px := db[i*4 : i*4+16]
+			d16 := loadUint8x16(px).ExtendToUint16()
+			storeUint8x16(packLanes(div255v(d16.Mul(k255.Sub(sa)), k128, k257).Add(s), pk), px)
+		}
+		for ; i < len(cov); i++ {
+			if a := cov[i]; a != 0 {
+				d[i] = overx(cx, d[i], uint32(a))
+			}
+		}
+	}
+	archsimd.ClearAVXUpperBits()
+	return true
 }
