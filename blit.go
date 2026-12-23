@@ -75,8 +75,7 @@ func lerpx(src uint64, dst uint32, a uint32) uint32 {
 // overx composites expanded premultiplied src, scaled by coverage a, over dst.
 func overx(src uint64, dst uint32, a uint32) uint32 {
 	s := div255x(src * uint64(a))
-	sa := uint32(s>>(alphaLane)) & 0xff
-	return compact(s + div255x(expand(dst)*uint64(255-sa)))
+	return compact(s + div255x(expand(dst)*(255-s>>alphaLane&0xff)))
 }
 
 // fill32 sets every element of d to v; long spans are filled at memmove speed.
