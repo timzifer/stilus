@@ -10,6 +10,14 @@ import (
 )
 
 // FillRule selects how winding numbers map to inside/outside.
+//
+// The rule is applied to the winding number integrated over a pixel, as
+// exact-area rasterizers do. Subpaths of opposite direction that meet
+// inside a pixel would cancel there; those of one path whose bounding
+// boxes do not overlap are therefore wound alike before they are drawn,
+// which changes nothing else. Subpaths that meet although their boxes
+// overlap (two halves of a square cut diagonally) should wind in the same
+// direction.
 type FillRule uint8
 
 const (
@@ -203,6 +211,8 @@ type Rasterizer struct {
 	strips  []accStrip
 	sorder  []int32
 	sactive []int32
+
+	wind windings
 }
 
 // accStrip is the analytic rows [y0, y1) (relative to the clip's top) of
@@ -342,6 +352,10 @@ func (r *Rasterizer) addPath(p *Path, m Matrix) {
 	// Edges added before a non-finite point are taken back.
 	ne, minX, maxX, minY, maxY, trunc := len(r.edges), r.minX, r.maxX, r.minY, r.maxY, r.truncated
 	bad := false
+	// Contours that wind against the others are turned round, each when
+	// its edges are complete: they start at edge cn.
+	turn := r.wind.find(p)
+	ci, cn := -1, ne
 	tr := func(q Point) (float64, float64) {
 		x, y := float64(q.X), float64(q.Y)
 		if !ident {
@@ -360,6 +374,12 @@ func (r *Rasterizer) addPath(p *Path, m Matrix) {
 		case MoveTo:
 			if open {
 				r.AddLine(cx, cy, sx, sy)
+			}
+			if turn != nil {
+				if ci >= 0 && turn[ci] {
+					r.reverse(cn)
+				}
+				ci, cn = ci+1, len(r.edges)
 			}
 			sx, sy = tr(pts[pi])
 			cx, cy = sx, sy
@@ -397,6 +417,9 @@ func (r *Rasterizer) addPath(p *Path, m Matrix) {
 	}
 	if open {
 		r.AddLine(cx, cy, sx, sy)
+	}
+	if turn != nil && turn[ci] {
+		r.reverse(cn)
 	}
 }
 
@@ -1678,10 +1701,12 @@ func (r *Rasterizer) sweepRange(acc []int64, y, ri int, rule FillRule, b Blitter
 }
 
 // limitRows restricts subsequently added edges to device rows [y0, y1)
-// within the clip; unlimitRows lifts the restriction.
+// within the clip; unlimitRows lifts the restriction. A range that misses
+// the clip leaves no rows, at the clip's border it lies beyond: fixedY
+// converts only rows of the clip.
 func (r *Rasterizer) limitRows(y0, y1 int) {
-	r.ry0 = max(r.cy0, float64(y0))
-	r.ry1 = min(r.cy1, float64(y1))
+	r.ry0 = min(max(r.cy0, float64(y0)), r.cy1)
+	r.ry1 = max(min(r.cy1, float64(y1)), r.cy0)
 }
 
 func (r *Rasterizer) unlimitRows() { r.ry0, r.ry1 = r.cy0, r.cy1 }

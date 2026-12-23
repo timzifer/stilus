@@ -18,9 +18,10 @@ import "image"
 // caps included (the direction depends only on the sign of the transform's
 // determinant, and hairlines, outlined in device space, always wind the
 // same way). A fill is taken with the NonZero rule; a path whose area winds
-// the other way is reversed as a whole, which keeps its holes. Only a fill
-// whose subpaths wind in both directions where they do not overlap (two
-// separate squares, one clockwise, one counter-clockwise) still has parts
+// the other way is reversed as a whole, which keeps its holes, and subpaths
+// that wind against the rest of their path without overlapping it are
+// reversed on their own (see FillRule). Only a fill whose subpaths wind in
+// both directions where their boxes overlap but they do not still has parts
 // that cancel where they overlap other elements.
 //
 // Elements that cannot be summed are drawn on their own after the union,
@@ -132,57 +133,14 @@ func strokeReversed(m Matrix, st *StrokeStyle, pr strokePrep) bool {
 // fillReversed reports whether p under m winds against stroke outlines
 // under the identity, which enclose a negative signed area (with the
 // shoelace formula's x·y' − x'·y; Stroker builds the left side of a
-// polyline forward and its right side backward).
+// polyline forward and its right side backward). Contours of p that wind
+// against the rest without overlapping it are turned round first (see
+// windings.find): p winds as signedArea says, negatively if it is 0.
 func fillReversed(p *Path, m Matrix) bool {
-	return signedArea(p)*m.Det() > 0
-}
-
-// signedArea returns twice the signed area p encloses, its subpaths closed
-// implicitly: the integral of x dy − y dx along it, exact for curves.
-// Coordinates are taken relative to the first point, which keeps the
-// products small for paths far from the origin.
-func signedArea(p *Path) float64 {
-	pts := p.Points
-	if len(pts) == 0 {
-		return 0
+	if d := m.Det(); d != 0 {
+		return (signedArea(p) > 0) == (d > 0)
 	}
-	ox, oy := float64(pts[0].X), float64(pts[0].Y)
-	at := func(i int) (float64, float64) { return float64(pts[i].X) - ox, float64(pts[i].Y) - oy }
-	cr := func(ax, ay, bx, by float64) float64 { return ax*by - ay*bx }
-	var a, sx, sy, cx, cy float64
-	pi := 0
-	for _, v := range p.Verbs {
-		if int(v) >= len(numPoints) || pi+numPoints[v] > len(pts) {
-			break
-		}
-		switch v {
-		case MoveTo:
-			a += cr(cx, cy, sx, sy)
-			sx, sy = at(pi)
-			cx, cy = sx, sy
-		case LineTo:
-			x, y := at(pi)
-			a += cr(cx, cy, x, y)
-			cx, cy = x, y
-		case QuadTo:
-			x1, y1 := at(pi)
-			x2, y2 := at(pi + 1)
-			a += (2*cr(cx, cy, x1, y1) + cr(cx, cy, x2, y2) + 2*cr(x1, y1, x2, y2)) / 3
-			cx, cy = x2, y2
-		case CubicTo:
-			x1, y1 := at(pi)
-			x2, y2 := at(pi + 1)
-			x3, y3 := at(pi + 2)
-			a += (6*cr(cx, cy, x1, y1) + 3*cr(cx, cy, x2, y2) + cr(cx, cy, x3, y3) +
-				3*cr(x1, y1, x2, y2) + 3*cr(x1, y1, x3, y3) + 6*cr(x2, y2, x3, y3)) / 10
-			cx, cy = x3, y3
-		case Close:
-			a += cr(cx, cy, sx, sy)
-			cx, cy = sx, sy
-		}
-		pi += numPoints[v]
-	}
-	return a + cr(cx, cy, sx, sy)
+	return false
 }
 
 // FillUnion paints the union of the elements of u with paint: their
