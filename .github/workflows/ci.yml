@@ -97,6 +97,41 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
 
+  simd:
+    name: SIMD (${{ matrix.name }})
+    # The span kernels of GOEXPERIMENT=simd, on hardware or, for
+    # WebAssembly, in Node.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: amd64, os: ubuntu-latest}
+          - {name: arm64, os: ubuntu-24.04-arm}
+          - {name: js/wasm, os: ubuntu-latest, goos: js, goarch: wasm}
+    env:
+      GOEXPERIMENT: simd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: go test
+        run: |
+          if [ -n "$TARGET_GOOS" ]; then
+            export GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH
+            # wasm_exec.js takes only a few KiB of environment: pass none.
+            set -- -exec "env -i PATH=$PATH $(go env GOROOT)/lib/wasm/go_js_wasm_exec"
+          fi
+          go vet .
+          go test -v -run TestSpanKernels "$@" . | tee kernels.txt
+          grep -q 'SIMD kernels: true' kernels.txt
+          go test "$@" .
+          go test -run '^$' -bench SpanKernels -benchtime 10ms "$@" .
+        env:
+          TARGET_GOOS: ${{ matrix.goos }}
+          TARGET_GOARCH: ${{ matrix.goarch }}
+
   modules:
     name: Submodules (bench, harness)
     runs-on: ubuntu-latest

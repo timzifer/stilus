@@ -59,6 +59,14 @@ func TestSpanKernels(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("runOver mismatch\n got %x\nwant %x", got, want)
 		}
+		for _, a := range []uint32{uint32(a), 0, 255} {
+			got, want = slices.Clone(dst), slices.Clone(dst)
+			runLerp(got, co, a)
+			runLerpScalar(want, co, a)
+			if !slices.Equal(got, want) {
+				t.Fatalf("runLerp a %d mismatch\n got %x\nwant %x", a, got, want)
+			}
+		}
 		src := make([]uint32, l)
 		for i := range src {
 			a := uint8(rng.Intn(256))

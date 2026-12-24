@@ -1,9 +1,10 @@
-//go:build !(goexperiment.simd && amd64)
+//go:build !goexperiment.simd || !(amd64 || (go1.27 && (arm64 || wasm)))
 
 package stilus
 
 // SIMD reports whether vectorized span kernels are in use. They require
-// GOEXPERIMENT=simd (Go 1.26+) on amd64 with AVX2.
+// GOEXPERIMENT=simd: Go 1.26+ on amd64 with AVX2, Go 1.27+ on arm64 and
+// WebAssembly.
 func SIMD() bool { return false }
 
 func runOver(d []uint32, s uint32)                           { runOverScalar(d, s) }
