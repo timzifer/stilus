@@ -9,15 +9,24 @@ func lookup(table archsimd.Uint8x16, idx archsimd.Int8x16) archsimd.Uint8x16 {
 	return table.LookupOrZero(idx.ToBits())
 }
 
-// widen extends the bytes of the first and last two pixels to 16 bits.
-func widen(v archsimd.Uint8x16) (lo, hi archsimd.Uint16x8) {
-	return v.ExtendLo8ToUint16(), v.HiToLo().ExtendLo8ToUint16()
+// mulWiden returns the 16-bit products of the bytes of a and b.
+func mulWiden(a, b archsimd.Uint8x16) (lo, hi archsimd.Uint16x8) {
+	return a.MulWidenLo(b), a.HiToLo().MulWidenLo(b.HiToLo())
 }
 
-// lowBytes returns what narrow needs: nothing here.
+// lowBytes returns what div255Lanes needs: nothing here.
 func lowBytes() (low archsimd.Int8x16) { return low }
 
-// narrow is the inverse of widen: the low bytes of all lanes.
-func narrow(lo, hi archsimd.Uint16x8, _ archsimd.Int8x16) archsimd.Uint8x16 {
-	return lo.ReshapeToUint8s().ConcatEven(hi.ReshapeToUint8s())
+// div255Lanes divides 16-bit lanes (≤ 255·255) by 255 with rounding, as div255x,
+// and returns them as bytes. The lanes' high bytes are picked out instead
+// of shifted down: Go 1.27 loads the count of a shift from a general
+// register each time, which made these kernels slower than the scalar ones.
+func div255Lanes(lo, hi, k128 archsimd.Uint16x8, _ archsimd.Int8x16) archsimd.Uint8x16 {
+	lo, hi = lo.Add(k128), hi.Add(k128)
+	h := highBytes(lo, hi)
+	return highBytes(lo.Add(h.ExtendLo8ToUint16()), hi.Add(h.HiToLo().ExtendLo8ToUint16()))
+}
+
+func highBytes(lo, hi archsimd.Uint16x8) archsimd.Uint8x16 {
+	return lo.ReshapeToUint8s().ConcatOdd(hi.ReshapeToUint8s())
 }

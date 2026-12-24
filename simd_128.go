@@ -53,17 +53,10 @@ func broadcastPixel(c uint32) archsimd.Uint8x16 {
 	return archsimd.BroadcastUint32x4(c).ReshapeToUint8s()
 }
 
-// div255v divides 16-bit lanes (≤ 255·255) by 255 with rounding, as div255x.
-func div255v(v, k128 archsimd.Uint16x8) archsimd.Uint16x8 {
-	v = v.Add(k128)
-	return v.Add(v.ShiftAllRight(8)).ShiftAllRight(8)
-}
-
-// scale returns v·a/255 for each byte.
+// scale returns v·a/255 for each byte, rounded as div255x does.
 func scale(v, a archsimd.Uint8x16, k128 archsimd.Uint16x8, low archsimd.Int8x16) archsimd.Uint8x16 {
-	vlo, vhi := widen(v)
-	alo, ahi := widen(a)
-	return narrow(div255v(vlo.Mul(alo), k128), div255v(vhi.Mul(ahi), k128), low)
+	lo, hi := mulWiden(v, a)
+	return div255Lanes(lo, hi, k128, low)
 }
 
 func covOpaque(d []uint32, cov []uint8, c uint32, cx uint64) {
@@ -77,7 +70,6 @@ func covOpaque(d []uint32, cov []uint8, c uint32, cx uint64) {
 	rep := archsimd.LoadInt8x16(repIdx[:])
 	low := lowBytes()
 	cv := broadcastPixel(c)
-	c16, _ := widen(cv)
 	i := 0
 	for ; i+4 <= len(cov); i += 4 {
 		w := binary.LittleEndian.Uint32(cov[i : i+4])
@@ -90,12 +82,9 @@ func covOpaque(d []uint32, cov []uint8, c uint32, cx uint64) {
 			continue
 		}
 		a := lookup(broadcastPixel(w), rep)
-		alo, ahi := widen(a)
-		blo, bhi := widen(k255.Sub(a))
-		dlo, dhi := widen(loadPixels(px))
-		lo := div255v(dlo.Mul(blo).Add(c16.Mul(alo)), k128)
-		hi := div255v(dhi.Mul(bhi).Add(c16.Mul(ahi)), k128)
-		storePixels(narrow(lo, hi, low), px)
+		clo, chi := mulWiden(cv, a)
+		dlo, dhi := mulWiden(loadPixels(px), k255.Sub(a))
+		storePixels(div255Lanes(dlo.Add(clo), dhi.Add(chi), k128, low), px)
 	}
 	covOpaqueScalar(d[i:], cov[i:], c, cx)
 }
@@ -133,14 +122,13 @@ func runOver(d []uint32, s uint32) {
 		return
 	}
 	k128 := archsimd.BroadcastUint16x8(128)
-	inv := archsimd.BroadcastUint16x8(uint16(255 - (s>>alphaShift)&0xff))
+	inv := archsimd.BroadcastUint8x16(uint8(255 - (s>>alphaShift)&0xff))
 	low := lowBytes()
 	sv := broadcastPixel(s)
 	i := 0
 	for ; i+4 <= len(d); i += 4 {
 		px := d[i : i+4]
-		lo, hi := widen(loadPixels(px))
-		storePixels(narrow(div255v(lo.Mul(inv), k128), div255v(hi.Mul(inv), k128), low).Add(sv), px)
+		storePixels(scale(loadPixels(px), inv, k128, low).Add(sv), px)
 	}
 	runOverScalar(d[i:], s)
 }
@@ -151,15 +139,14 @@ func runLerp(d []uint32, c, a uint32) {
 		return
 	}
 	k128 := archsimd.BroadcastUint16x8(128)
-	inv := archsimd.BroadcastUint16x8(uint16(255 - a))
+	inv := archsimd.BroadcastUint8x16(uint8(255 - a))
 	low := lowBytes()
-	c16, _ := widen(broadcastPixel(c))
-	ca := c16.Mul(archsimd.BroadcastUint16x8(uint16(a)))
+	ca, _ := mulWiden(broadcastPixel(c), archsimd.BroadcastUint8x16(uint8(a))) // both halves alike
 	i := 0
 	for ; i+4 <= len(d); i += 4 {
 		px := d[i : i+4]
-		lo, hi := widen(loadPixels(px))
-		storePixels(narrow(div255v(lo.Mul(inv).Add(ca), k128), div255v(hi.Mul(inv).Add(ca), k128), low), px)
+		lo, hi := mulWiden(loadPixels(px), inv)
+		storePixels(div255Lanes(lo.Add(ca), hi.Add(ca), k128, low), px)
 	}
 	runLerpScalar(d[i:], c, a)
 }
