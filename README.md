@@ -327,10 +327,18 @@ because their spans are 2–6 px wide. Same picture on a Ryzen 7 5800H
 (AVX2 only) with Go 1.27.1: mixed drawing −21 %, contours −8 %, the rest
 unchanged.
 
-The 128-bit kernels run from 8 px on. In WebAssembly (Node 22) they take
-0.4–0.75× the time of the scalar ones at 16 px and 0.2–0.6× at 256 px;
-`layers-24` at 72 dpi draws in 0.6× the time, strokes gain nothing here
-either.
+The 128-bit kernels run from 8 px on. Their time relative to the scalar
+ones, on the CI's runners (`BenchmarkSpanKernels`):
+
+| kernel | arm64, 16 px | 256 px | WebAssembly (Node), 16 px | 256 px |
+|---|---:|---:|---:|---:|
+| opaque coverage | 0.76 | 0.84 | 0.57 | 0.35 |
+| coverage with alpha | 0.48 | 0.51 | 0.39 | 0.25 |
+| run with alpha | 0.62 | 0.57 | 0.60 | 0.38 |
+| source pixels | 0.30 | 0.29 | 0.43 | 0.22 |
+
+In WebAssembly `layers-24` at 72 dpi draws in 0.6× the time; strokes gain
+nothing here either.
 
 The experiment's API changed in Go 1.27 (loads and stores take slices:
 `LoadUint8x16(s)`, `Store(s)`, `TruncToUint8`). The kernels call small

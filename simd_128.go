@@ -117,7 +117,7 @@ func covOver(d []uint32, cov []uint8, cx uint64) {
 }
 
 func runOver(d []uint32, s uint32) {
-	if !useSIMD || len(d) < 4 {
+	if !useSIMD || len(d) < minSIMDSpan {
 		runOverScalar(d, s)
 		return
 	}
@@ -134,7 +134,7 @@ func runOver(d []uint32, s uint32) {
 }
 
 func runLerp(d []uint32, c, a uint32) {
-	if !useSIMD || len(d) < 4 {
+	if !useSIMD || len(d) < minSIMDSpan {
 		runLerpScalar(d, c, a)
 		return
 	}
