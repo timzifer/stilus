@@ -36,7 +36,8 @@ func init() {
 }
 
 // SIMD reports whether vectorized span kernels are in use. They require
-// GOEXPERIMENT=simd (Go 1.26+) on amd64 with AVX2.
+// GOEXPERIMENT=simd: Go 1.26+ on amd64 with AVX2, Go 1.27+ on arm64 and
+// WebAssembly.
 func SIMD() bool { return useSIMD }
 
 var (

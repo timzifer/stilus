@@ -292,19 +292,25 @@ outline's bounding box. ² No clip; gg's rectangle clip is slower still.
 
 ## SIMD (experimental, Go 1.26+ `simd/archsimd`)
 
-Built with `GOEXPERIMENT=simd` on amd64, the compositing kernels
-(`covOpaque`, `covOver`, `runOver`) use AVX2 (4 px per iteration) or
-AVX-512 with VBMI (8 px, `VPMOVWB` pack, `VPERMB` coverage broadcast),
-chosen at runtime. Results are bit-identical to the scalar path
-(`TestSpanKernels`). Any other build uses the scalar kernels unchanged.
+Built with `GOEXPERIMENT=simd`, the compositing kernels (`covOpaque`,
+`covOver`, `runOver`, `runLerp`, `spanOver`, `spanOverCov`) are vectorized:
+
+- amd64: AVX2 (4 px per iteration) or AVX-512 with VBMI (8 px, `VPMOVWB`
+  pack, `VPERMB` coverage broadcast), chosen at runtime.
+- arm64 (NEON) and WebAssembly (simd128), from Go 1.27: 128-bit vectors,
+  4 px per iteration. A WebAssembly module built this way loads only where
+  there is simd128.
+
+Results are bit-identical to the scalar path (`TestSpanKernels`). Any other
+build uses the scalar kernels unchanged.
 
 ```sh
 GOEXPERIMENT=simd go test ./...                # Go 1.26 or 1.27
 GOEXPERIMENT=simd go test -run XXX -bench SpanKernels .
-STILUS_SIMD=0 | 256   # at run time: scalar only | AVX2 only
+STILUS_SIMD=0 | 256   # at run time: scalar only | AVX2 only (amd64)
 ```
 
-Kernel throughput, ns per span (same Xeon):
+Kernel throughput on amd64, ns per span (same Xeon):
 
 | span | kernel | scalar | AVX2 | AVX-512 |
 |---:|---|---:|---:|---:|
@@ -314,12 +320,17 @@ Kernel throughput, ns per span (same Xeon):
 | 256 px | run with alpha | 517 | 196 | 74 |
 | 1024 px | opaque coverage | 2423 | 846 | 483 |
 
-Spans shorter than 16 px stay scalar: one vector block plus `VZEROUPPER`
+On amd64, spans shorter than 16 px stay scalar: one vector block plus `VZEROUPPER`
 costs more than a few scalar pixels. On the scenes this means: fills with
 transparency (mixed drawing) −15…20 %, stroke-dominated scenes unchanged,
 because their spans are 2–6 px wide. Same picture on a Ryzen 7 5800H
 (AVX2 only) with Go 1.27.1: mixed drawing −21 %, contours −8 %, the rest
 unchanged.
+
+The 128-bit kernels run from 8 px on. In WebAssembly (Node 22) they take
+0.4–0.75× the time of the scalar ones at 16 px and 0.2–0.6× at 256 px;
+`layers-24` at 72 dpi draws in 0.6× the time, strokes gain nothing here
+either.
 
 The experiment's API changed in Go 1.27 (loads and stores take slices:
 `LoadUint8x16(s)`, `Store(s)`, `TruncToUint8`). The kernels call small
