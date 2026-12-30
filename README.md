@@ -3,6 +3,8 @@
 [![CI](https://github.com/timzifer/stilus/actions/workflows/ci.yml/badge.svg)](https://github.com/timzifer/stilus/actions/workflows/ci.yml)
 [![Coverage](https://raw.githubusercontent.com/timzifer/stilus/badges/.badges/main/coverage.svg)](https://github.com/timzifer/stilus/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/timzifer/stilus.svg)](https://pkg.go.dev/github.com/timzifer/stilus)
+[![Release](https://img.shields.io/github/v/release/timzifer/stilus?filter=v*)](https://github.com/timzifer/stilus/releases)
+[![Go version](https://img.shields.io/github/go-mod/go-version/timzifer/stilus)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A sparse CPU rasterizer for 2D vector graphics in pure Go: no cgo, no
